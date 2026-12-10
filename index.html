@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Harry Potter: Ruh Emici Savunması (Sesli & Klavye)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { background: #0a0e17; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }
+  h1 { color: #fbbf24; margin-bottom: 10px; text-shadow: 0 0 10px rgba(251, 191, 36, 0.5); font-size: 24px; }
+  .top-bar { display: flex; gap: 20px; align-items: center; margin-bottom: 10px; background: #1e293b; padding: 10px 20px; border-radius: 10px; border: 1px solid #334155; }
+  button { background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+  button:hover { background: #1d4ed8; }
+  button.mic-active { background: #dc2626; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); } 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); } }
+  .game-wrapper { display: flex; gap: 15px; max-width: 1200px; width: 100%; justify-content: center; }
+  canvas { background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%); border: 2px solid #475569; border-radius: 10px; box-shadow: 0 0 25px rgba(0,0,0,0.8); }
+  .spell-menu { width: 320px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 15px; display: flex; flex-direction: column; gap: 8px; }
+  .spell-menu h2 { font-size: 16px; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 5px; }
+  .spell-item { background: #0f172a; border: 1px solid #334155; padding: 8px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s; display: flex; flex-direction: column; }
+  .spell-item:hover { border-color: #38bdf8; background: #162032; }
+  .spell-header { display: flex; justify-content: space-between; font-weight: bold; font-size: 13px; color: #f8fafc; }
+  .spell-key { background: #334155; color: #fbbf24; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+  .spell-desc { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .voice-status { font-size: 13px; color: #34d399; font-weight: bold; }
+  .controls-info { font-size: 12px; color: #94a3b8; margin-top: 8px; text-align: center; }
+  input[type="text"] { background: #0f172a; border: 1px solid #475569; color: white; padding: 6px 10px; border-radius: 6px; width: 100%; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+  <h1>⚡ Harry Potter: Ruh Emici Savunması</h1>
+
+  <div class="top-bar">
+    <div>Can: <span id="hp" style="color:#ef4444; font-weight:bold;">100</span></div>
+    <div>Skor: <span id="score" style="color:#fbbf24; font-weight:bold;">0</span></div>
+    <button id="micBtn">🎤 Mikrofonu Aç (Sesle Büyü At)</button>
+    <div class="voice-status" id="voiceText">Durum: Mikrofon Kapalı</div>
+  </div>
+
+  <div class="game-wrapper">
+    <canvas id="gameCanvas" width="750" height="520"></canvas>
+
+    <div class="spell-menu">
+      <h2>📜 Büyü Kitabı (Tam Liste)</h2>
+      <div id="spellList"></div>
+      <input type="text" id="spellInput" placeholder="Büyü adını yazıp Enter'a bas...">
+    </div>
+  </div>
+
+  <div class="controls-info">
+    <strong>Hareket:</strong> W, A, S, D veya Yön Tuşları | <strong>Büyü Atma:</strong> Mikrofonla büyü adını söyle, 1-8 tuşlarına bas, listeden tıkla veya kutuya yaz.
+  </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const spells = [
+  { key: '1', name: 'Expecto Patronum', keywords: ['expecto', 'patronum', 'patronus', 'ekspecto'], color: '#e0f2fe', radius: 180, damage: 100, type: 'aoe', desc: 'Ruh Emicileri yok eden gümüş Patronus dalgası.' },
+  { key: '2', name: 'Protego Maxima', keywords: ['protego', 'maxima', 'kalkan'], color: '#38bdf8', radius: 55, damage: 0, type: 'shield', desc: 'Etrafında koruyucu sihirli kalkan oluşturur.' },
+  { key: '3', name: 'Stupefy', keywords: ['stupefy', 'sersemlet', 'stüpefi'], color: '#ef4444', radius: 12, damage: 60, type: 'projectile', desc: 'Hızlı kırmızı sersemletme büyüsü fırlatır.' },
+  { key: '4', name: 'Expelliarmus', keywords: ['expelliarmus', 'ekspelliarmus', 'silahsızlandır'], color: '#f97316', radius: 16, damage: 75, type: 'projectile', desc: 'Düşmanı geriye savuran güçlü kızıl büyü.' },
+  { key: '5', name: 'Lumos Solem', keywords: ['lumos', 'solem', 'ışık'], color: '#fef08a', radius: 140, damage: 50, type: 'aoe', desc: 'Karanlık yaratıkları kör eden güneş ışığı patlaması.' },
+  { key: '6', name: 'Incendio', keywords: ['incendio', 'insendiyo', 'ateş'], color: '#dc2626', radius: 22, damage: 90, type: 'projectile', desc: 'Yakıcı alev topu gönderir.' },
+  { key: '7', name: 'Glacius', keywords: ['glacius', 'glasyus', 'buz'], color: '#67e8f9', radius: 18, damage: 45, type: 'freeze', desc: 'Düşmanları dondurup yavaşlatır.' },
+  { key: '8', name: 'Episkey', keywords: ['episkey', 'episkey', 'iyileş', 'can'], color: '#4ade80', radius: 40, damage: 0, type: 'heal', desc: 'Karakterinin canını +25 yeniler.' }
+];
+
+// Menüyü doldur
+const spellListEl = document.getElementById('spellList');
+spells.forEach(s => {
+  const div = document.createElement('div');
+  div.className = 'spell-item';
+  div.innerHTML = `
+    <div class="spell-header">
+      <span>${s.name}</span>
+      <span class="spell-key">Tuş: ${s.key}</span>
+    </div>
+    <div class="spell-desc">${s.desc}</div>
+  `;
+  div.onclick = () => castSpell(s);
+  spellListEl.appendChild(div);
+});
+
+let player = { x: 375, y: 260, r: 16, speed: 4, hp: 100, shieldTimer: 0, dirX: 1, dirY: 0 };
+let dementors = [];
+let projectiles = [];
+let waves = [];
+let keys = {};
+let score = 0;
+let gameOver = false;
+
+window.addEventListener('keydown', e => {
+  if (document.activeElement.id === 'spellInput') return;
+  keys[e.key.toLowerCase()] = true;
+  const found = spells.find(s => s.key === e.key);
+  if (found) castSpell(found);
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+document.getElementById('spellInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    matchAndCast(e.target.value);
+    e.target.value = '';
+  }
+});
+
+function matchAndCast(spokenText) {
+  const text = spokenText.toLowerCase().trim();
+  for (let s of spells) {
+    if (text.includes(s.name.toLowerCase()) || s.keywords.some(k => text.includes(k))) {
+      castSpell(s);
+      return;
+    }
+  }
+}
+
+function castSpell(spell) {
+  if (gameOver) return;
+  document.getElementById('voiceText').innerText = `Atılan Büyü: ${spell.name}!`;
+
+  if (spell.type === 'aoe') {
+    waves.push({ x: player.x, y: player.y, r: 10, maxR: spell.radius, color: spell.color, damage: spell.damage });
+  } else if (spell.type === 'shield') {
+    player.shieldTimer = 240; // 4 saniye kalkan
+  } else if (spell.type === 'heal') {
+    player.hp = Math.min(100, player.hp + 25);
+    document.getElementById('hp').innerText = player.hp;
+    waves.push({ x: player.x, y: player.y, r: 10, maxR: 45, color: spell.color, damage: 0 });
+  } else {
+    // En yakın Ruh Emiciye doğru ateş et
+    let target = getNearestDementor();
+    let vx = player.dirX * 8, vy = player.dirY * 8;
+    if (target) {
+      let angle = Math.atan2(target.y - player.y, target.x - player.x);
+      vx = Math.cos(angle) * 8;
+      vy = Math.sin(angle) * 8;
+    }
+    projectiles.push({ x: player.x, y: player.y, vx, vy, r: spell.radius, color: spell.color, damage: spell.damage, freeze: spell.type === 'freeze' });
+  }
+}
+
+function getNearestDementor() {
+  let nearest = null, minDist = Infinity;
+  dementors.forEach(d => {
+    let dist = Math.hypot(d.x - player.x, d.y - player.y);
+    if (dist < minDist) { minDist = dist; nearest = d; }
+  });
+  return nearest;
+}
+
+// Ses Tanıma (Web Speech API)
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = document.getElementById('micBtn');
+const voiceText = document.getElementById('voiceText');
+
+if (SpeechRecognition) {
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'tr-TR';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  let isListening = false;
+
+  micBtn.onclick = () => {
+    if (!isListening) {
+      recognition.start();
+      isListening = true;
+      micBtn.classList.add('mic-active');
+      micBtn.innerText = '🛑 Mikrofon Dinliyor...';
+      voiceText.innerText = 'Büyü adını söyle (Örn: Expecto Patronum)';
+    } else {
+      recognition.stop();
+      isListening = false;
+      micBtn.classList.remove('mic-active');
+      micBtn.innerText = '🎤 Mikrofonu Aç (Sesle Büyü At)';
+      voiceText.innerText = 'Durum: Mikrofon Kapalı';
+    }
+  };
+
+  recognition.onresult = (event) => {
+    const last = event.results[event.results.length - 1];
+    const transcript = last[0].transcript;
+    voiceText.innerText = `Duyulan: "${transcript}"`;
+    matchAndCast(transcript);
+  };
+
+  recognition.onend = () => { if (isListening) recognition.start(); };
+} else {
+  micBtn.innerText = 'Tarayıcı Ses Desteği Yok';
+  micBtn.disabled = true;
+}
+
+// Ruh Emici Oluşturma
+setInterval(() => {
+  if (gameOver) return;
+  let edge = Math.floor(Math.random() * 4);
+  let x, y;
+  if (edge === 0) { x = Math.random() * canvas.width; y = -20; }
+  else if (edge === 1) { x = canvas.width + 20; y = Math.random() * canvas.height; }
+  else if (edge === 2) { x = Math.random() * canvas.width; y = canvas.height + 20; }
+  else { x = -20; y = Math.random() * canvas.height; }
+  dementors.push({ x, y, r: 18, hp: 100, speed: 1.1 + Math.random() * 0.7, frozen: 0 });
+}, 2000);
+
+function update() {
+  if (gameOver) return;
+
+  if (keys['w'] || keys['arrowup']) { player.y -= player.speed; player.dirY = -1; player.dirX = 0; }
+  if (keys['s'] || keys['arrowdown']) { player.y += player.speed; player.dirY = 1; player.dirX = 0; }
+  if (keys['a'] || keys['arrowleft']) { player.x -= player.speed; player.dirX = -1; player.dirY = 0; }
